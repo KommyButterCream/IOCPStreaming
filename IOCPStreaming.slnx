@@ -1,0 +1,8 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Project Path="IOCPStreamingClient/IOCPStreamingClient.vcxproj" />
+  <Project Path="IOCPStreamingServer/IOCPStreamingServer.vcxproj" />
+</Solution>
