@@ -148,7 +148,34 @@
     <ClInclude Include="..\Common\FrameTypes.h" />
     <ClInclude Include="..\Common\StreamingProtocol.h" />
   </ItemGroup>
+  <PropertyGroup Condition="'$(Platform)'=='x64'">
+    <OutDir>$(ProjectDir)..\Build\$(Platform)\$(Configuration)\$(ProjectName)\</OutDir>
+    <IntDir>$(ProjectDir)..\Build\Intermediate\$(ProjectName)\$(Platform)\$(Configuration)\</IntDir>
+    <IOCPNetworkRoot>$(ProjectDir)..\..\..\Module\IOCPNetwork\</IOCPNetworkRoot>
+    <LocalDebuggerWorkingDirectory>$(OutDir)</LocalDebuggerWorkingDirectory>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Platform)'=='x64'">
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(IOCPNetworkRoot)IOCPNetwork;$(ProjectDir)..\Common;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <WarningLevel>Level4</WarningLevel>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <RuntimeLibrary Condition="'$(Configuration)'=='Debug'">MultiThreadedDebugDLL</RuntimeLibrary>
+      <RuntimeLibrary Condition="'$(Configuration)'=='Release'">MultiThreadedDLL</RuntimeLibrary>
+    </ClCompile>
+    <Link>
+      <AdditionalLibraryDirectories>$(IOCPNetworkRoot)$(Platform)\$(Configuration);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>IOCPNetwork.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
+  <Target Name="CopyIOCPNetworkRuntime" AfterTargets="Build" Condition="'$(Platform)'=='x64'">
+    <ItemGroup>
+      <IOCPNetworkRuntime Include="$(IOCPNetworkRoot)$(Platform)\$(Configuration)\IOCPNetwork.dll" />
+      <IOCPNetworkRuntime Include="$(IOCPNetworkRoot)$(Platform)\$(Configuration)\IOCPNetwork.pdb" />
+    </ItemGroup>
+    <Copy SourceFiles="@(IOCPNetworkRuntime)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
 </Project>
