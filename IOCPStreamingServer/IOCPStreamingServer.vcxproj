@@ -140,6 +140,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="..\Common\FrameAssembler.cpp" />
+    <ClCompile Include="..\Common\FrameTypes.cpp" />
     <ClCompile Include="..\Common\StreamingProtocol.cpp" />
     <ClCompile Include="main.cpp" />
   </ItemGroup>
@@ -147,6 +148,7 @@
     <ClInclude Include="..\Common\FrameAssembler.h" />
     <ClInclude Include="..\Common\FrameTypes.h" />
     <ClInclude Include="..\Common\StreamingProtocol.h" />
+    <ClInclude Include="..\Support\VideoFileFormat.h" />
   </ItemGroup>
   <PropertyGroup Condition="'$(Platform)'=='x64'">
     <OutDir>$(ProjectDir)..\Build\$(Platform)\$(Configuration)\$(ProjectName)\</OutDir>

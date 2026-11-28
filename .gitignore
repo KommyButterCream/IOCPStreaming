@@ -37,3 +37,5 @@ ARM64/
 
 # 솔루션에서 제외한 초기 빈 프로젝트의 로컬 잔여 파일
 /IOCPBroadcast/
+
+/Tests/
