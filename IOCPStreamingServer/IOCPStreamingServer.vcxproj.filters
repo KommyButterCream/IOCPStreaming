@@ -12,6 +12,9 @@
     <Filter Include="Common">
       <UniqueIdentifier>{d1e97f30-c631-4e93-adef-cb2766ed7b51}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Support">
+      <UniqueIdentifier>{5e1fe836-3ad4-4563-9a41-b55d1bb587aa}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="main.cpp">
@@ -26,6 +29,9 @@
     <ClCompile Include="..\Common\StreamingProtocol.cpp">
       <Filter>Common</Filter>
     </ClCompile>
+    <ClCompile Include="..\Support\VideoFileReader.cpp">
+      <Filter>Support</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\Common\FrameAssembler.h">
@@ -38,7 +44,10 @@
       <Filter>Common</Filter>
     </ClInclude>
     <ClInclude Include="..\Support\VideoFileFormat.h">
-      <Filter>Common</Filter>
+      <Filter>Support</Filter>
+    </ClInclude>
+    <ClInclude Include="..\Support\VideoFileReader.h">
+      <Filter>Support</Filter>
     </ClInclude>
   </ItemGroup>
 </Project>

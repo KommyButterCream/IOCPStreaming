@@ -12,6 +12,9 @@
     <Filter Include="Common">
       <UniqueIdentifier>{274f77a8-4453-4e15-93b7-99641f93c0dd}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Support">
+      <UniqueIdentifier>{d0534fdc-27c3-4379-8f68-8bc7ed55ade7}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="main.cpp">
@@ -38,7 +41,7 @@
       <Filter>Common</Filter>
     </ClInclude>
     <ClInclude Include="..\Support\VideoFileFormat.h">
-      <Filter>Common</Filter>
+      <Filter>Support</Filter>
     </ClInclude>
   </ItemGroup>
 </Project>
