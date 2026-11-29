@@ -3,9 +3,7 @@
 namespace IOCPStreaming
 {
 	// 영상 정보와 코덱 설정이 지원 범위 안에 있는지 확인
-	[[nodiscard]] bool IsValidStreamDescriptor(
-		const StreamDescriptor& descriptor,
-		const FrameLimits& limits) noexcept
+	[[nodiscard]] bool IsValidStreamDescriptor(const StreamDescriptor& descriptor, const FrameLimits& limits) noexcept
 	{
 		if (descriptor.epoch == 0)
 		{
@@ -42,9 +40,7 @@ namespace IOCPStreaming
 	}
 
 	// 메모리 확보 전에 인코딩 프레임 크기가 허용 범위인지 확인
-	[[nodiscard]] bool IsValidEncodedFrameSize(
-		std::size_t size,
-		const FrameLimits& limits) noexcept
+	[[nodiscard]] bool IsValidEncodedFrameSize(std::size_t size, const FrameLimits& limits) noexcept
 	{
 		return size != 0 && size <= limits.maxEncodedFrameBytes;
 	}

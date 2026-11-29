@@ -3,6 +3,6 @@
     <Platform Name="x64" />
     <Platform Name="x86" />
   </Configurations>
-  <Project Path="IOCPStreamingClient/IOCPStreamingClient.vcxproj" />
-  <Project Path="IOCPStreamingServer/IOCPStreamingServer.vcxproj" />
+  <Project Path="IOCPStreamingClient/IOCPStreamingClient.vcxproj" Id="be6cf7a5-1987-4e63-9351-584b0b05540e" />
+  <Project Path="IOCPStreamingServer/IOCPStreamingServer.vcxproj" Id="a3fff47f-ab67-440c-a837-c15a2ec6e759" />
 </Solution>
