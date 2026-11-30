@@ -32,6 +32,9 @@
     <ClCompile Include="..\Support\VideoFileReader.cpp">
       <Filter>Support</Filter>
     </ClCompile>
+    <ClCompile Include="IOCPStreamingServer.cpp">
+      <Filter>소스 파일</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\Common\FrameAssembler.h">
@@ -48,6 +51,9 @@
     </ClInclude>
     <ClInclude Include="..\Support\VideoFileReader.h">
       <Filter>Support</Filter>
+    </ClInclude>
+    <ClInclude Include="IOCPStreamingServer.h">
+      <Filter>헤더 파일</Filter>
     </ClInclude>
   </ItemGroup>
 </Project>

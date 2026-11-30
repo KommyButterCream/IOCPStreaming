@@ -14,6 +14,7 @@ namespace IOCPStreaming
         Success,            // 열기 또는 프레임 읽기 성공
         EndOfFile,          // 파일에 기록된 프레임을 모두 정상적으로 읽음
         NotOpen,            // 파일을 열지 않은 상태
+        Busy,               // 실행 중이어서 파일을 변경할 수 없음
         InvalidArgument,    // epoch가 0이거나 크기 제한 설정이 잘못됨
         OpenFailed,         // 경로·권한 등의 이유로 파일을 열지 못함
         InvalidFormat,      // 파일 식별자·버전·필드 값 등이 규격에 맞지 않음

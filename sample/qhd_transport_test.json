@@ -1,0 +1,49 @@
+{
+  "purpose": "Synthetic transport test. NOT decodable H.264 video.",
+  "width": 2560,
+  "height": 1440,
+  "frames": [
+    {
+      "frameId": 0,
+      "pts": 0,
+      "isIdr": true,
+      "bytes": 70000,
+      "sha256": "522130e431bed9764b98bf5d88447a501d70488c6ecec597ed2e6912a295134b"
+    },
+    {
+      "frameId": 1,
+      "pts": 16667,
+      "isIdr": false,
+      "bytes": 32724,
+      "sha256": "69f45297fad56c1f6fa5b36c46b18042afb25a2767e85c3c61e1994ba429b3b0"
+    },
+    {
+      "frameId": 2,
+      "pts": 33334,
+      "isIdr": false,
+      "bytes": 32725,
+      "sha256": "329cbd460e348975503672c07b34412cf0d9e981ce4d868e1d0d0bce49b96c8a"
+    },
+    {
+      "frameId": 3,
+      "pts": 50001,
+      "isIdr": true,
+      "bytes": 150000,
+      "sha256": "f6c4872844be8547e40fb3dd49a888f2cc8de85c03168397eefbccd132503548"
+    },
+    {
+      "frameId": 4,
+      "pts": 66668,
+      "isIdr": false,
+      "bytes": 1,
+      "sha256": "cbe5cfdf7c2118a9c3d78ef1d684f3afa089201352886449a06a6511cfef74a7"
+    },
+    {
+      "frameId": 5,
+      "pts": 83335,
+      "isIdr": false,
+      "bytes": 65500,
+      "sha256": "6d1b6b399072904bc3fcf3a34069b09ba20eebf7cfeac5d020fe777180a190f0"
+    }
+  ]
+}

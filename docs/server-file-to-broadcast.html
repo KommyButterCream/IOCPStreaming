@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>IOCPStreaming · 파일에서 브로드캐스트까지</title>
+<style>
+:root{--bg:#f2f5fa;--ink:#19283d;--sub:#51637b;--blue:#245edb;--green:#087f70;--red:#bb4242;--line:#d8e1ee}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:'Segoe UI','Malgun Gothic',sans-serif;line-height:1.8}header{background:#14263e;color:white;padding:50px max(6vw,24px)}header p{color:#c7d8f1;max-width:900px}h1{font-size:clamp(26px,4vw,42px);margin:8px 0}h2{font-size:25px;margin-top:0}h3{font-size:18px;margin:26px 0 10px}.eyebrow{font-size:13px;letter-spacing:2px;color:#91b9fa}main{max-width:1180px;padding:28px;margin:auto}section{background:white;border:1px solid var(--line);border-radius:16px;padding:30px;margin:24px 0;scroll-margin-top:20px}nav{display:flex;flex-wrap:wrap;gap:8px}nav a{padding:7px 13px;background:white;border:1px solid var(--line);border-radius:20px;text-decoration:none;color:var(--blue)}a{color:var(--blue)}p{margin:10px 0}code{font-family:Consolas,monospace;background:#edf2f9;padding:2px 5px;border-radius:4px;overflow-wrap:anywhere}pre{background:#14263e;color:#e5efff;padding:20px;border-radius:12px;overflow:auto;line-height:1.7;white-space:pre-wrap}table{border-collapse:collapse;width:100%;font-size:14px;margin:16px 0}th,td{text-align:left;vertical-align:top;padding:12px;border-bottom:1px solid var(--line)}th{background:#eef3fb}td:first-child{font-weight:600}.note{padding:14px 18px;background:#eaf4ff;border-left:4px solid var(--blue);border-radius:5px;margin:16px 0}.warn{background:#fff3e9;border-color:#d88731}.good{background:#eaf8f3;border-color:var(--green)}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.card{padding:18px;border:1px solid var(--line);border-radius:10px}.flow{display:flex;flex-wrap:wrap;gap:9px;align-items:center;margin:20px 0}.box{background:#edf3ff;border:1px solid #b9cdf4;border-radius:10px;padding:12px 17px}.arrow{color:var(--blue);font-size:24px}.muted{color:var(--sub);font-size:14px}.diagram{overflow:auto}.diagram svg{display:block;width:100%;min-width:680px;height:auto}svg text{font-family:'Segoe UI','Malgun Gothic',sans-serif;font-size:14px;fill:var(--ink)}details{border:1px solid var(--line);border-radius:8px;padding:12px 16px;margin:10px 0}summary{cursor:pointer;font-weight:600}.tags span{display:inline-block;background:#e6eefc;padding:4px 10px;border-radius:6px;margin:3px;font-size:13px}footer{color:var(--sub);padding:24px;text-align:center}@media(max-width:720px){main{padding:12px}section{padding:20px}.grid{grid-template-columns:1fr}table{display:block;overflow-x:auto}}@media print{body{background:white}header{background:white;color:black;padding:15px}header p{color:#333}nav,button{display:none}main{max-width:none;padding:0}section{break-inside:auto;border:0;padding:12px 0;margin:12px 0}h2,h3{break-after:avoid}table,.card,.diagram{break-inside:avoid}pre{background:#eee;color:black}details>*{display:block!important}}
+</style></head><body>
+<header><div class="eyebrow">IOCPSTREAMING · STAGE 5–6 REVIEW · 2026-11-30</div><h1>파일에서 브로드캐스트까지</h1><p>서버가 파일을 준비하고 연결의 수신 준비를 확인한 뒤, 프레임을 청크로 나누어 송신하는 현재 구현의 호출 지도. 정상 경로뿐 아니라 실패, 상태 변경, 락과 소유권의 경계까지 함께 읽습니다.</p></header>
+<main><nav><a href="#overview">전체 흐름</a><a href="#ownership">소유 구조</a><a href="#open">파일 열기</a><a href="#start">서버 시작</a><a href="#ready">연결 상태</a><a href="#read">프레임 읽기</a><a href="#broadcast">브로드캐스트</a><a href="#packet">패킷 소유권</a><a href="#locks">스레드·락</a><a href="#errors">실패 처리</a><a href="#stop">종료</a><a href="#review">복습 순서</a></nav>
+<section id="overview"><h2>01 · 전체 호출 흐름</h2><div class="note">두 개의 “준비 완료”를 구분하세요. <b>엔진 핸드셰이크</b>는 네트워크 통신 준비, <b>StreamReady</b>는 특정 epoch의 영상 수신 준비입니다. 두 절차는 서로 대체하지 않습니다.</div>
+<div class="diagram"><svg viewBox="0 0 1000 460" role="img" aria-label="제어 스레드와 엔진 워커의 호출 흐름"><defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8" fill="#245edb"/></marker></defs><rect x="10" y="10" width="470" height="440" rx="15" fill="#eef4ff"/><rect x="510" y="10" width="480" height="440" rx="15" fill="#edf8f3"/><text x="35" y="42" font-weight="bold">메인 / 제어 스레드</text><text x="535" y="42" font-weight="bold">엔진 I/O·Job 워커 / 클라이언트</text>
+<g fill="white" stroke="#bdcde5"><rect x="40" y="65" width="400" height="48" rx="8"/><rect x="40" y="135" width="400" height="48" rx="8"/><rect x="40" y="205" width="400" height="48" rx="8"/><rect x="40" y="285" width="400" height="48" rx="8"/><rect x="40" y="375" width="400" height="48" rx="8"/><rect x="550" y="135" width="400" height="48" rx="8"/><rect x="550" y="205" width="400" height="48" rx="8"/><rect x="550" y="285" width="400" height="48" rx="8"/><rect x="550" y="375" width="400" height="48" rx="8"/></g>
+<text x="60" y="95">서버 생성 → 콜백·StreamReady 핸들러 등록</text><text x="60" y="165">OpenVideo → VideoFileReader::Open</text><text x="60" y="235">Start → 영상 정보 복사 → 엔진 Start</text><text x="60" y="315">next 명령 → BroadcastNextFrame</text><text x="60" y="405">quit / 읽기 오류 → Stop → 객체 소멸</text><text x="570" y="165">접속·핸드셰이크 → 연결 통지 Job</text><text x="570" y="235">OnConnected → StreamInfo 송신</text><text x="570" y="315">StreamReady → OnStreamReady</text><text x="570" y="405">Send 접수 → 엔진 비동기 송신 → 수신</text>
+<g stroke="#245edb" stroke-width="2" fill="none" marker-end="url(#arrow)"><path d="M240 113 V135"/><path d="M240 183 V205"/><path d="M440 229 H500 V159 H550"/><path d="M750 183 V205"/><path d="M750 253 V285"/><path d="M550 310 H440"/><path d="M440 325 L550 392"/><path d="M240 333 V375"/></g></svg></div>
+<p><b>현재 콘솔은 next 한 번에 프레임 하나를 진행합니다.</b> 자동 재생, PTS 기반 속도 조절, 디코딩·화면 표시는 아직 구현 범위 밖입니다. 명령 입력을 기다려도 엔진 워커는 계속 동작합니다.</p></section>
+<section id="ownership"><h2>02 · 객체와 데이터의 소유 구조</h2><pre>wmain()
+└─ RunServer()의 지역 IOCPStreamingServer server
+   ├─ m_video : VideoFileReader
+   │  ├─ m_file : std::ifstream → 파일 핸들 + 읽기 위치
+   │  ├─ m_descriptor → 영상 정보 + codecConfig vector
+   │  └─ 제한값 / 전체 프레임 수 / 읽은 수 / 마지막 ID
+   ├─ m_streamDescriptor → 서버 실행 중 불변인 영상 정보 복사본
+   ├─ m_frameLimits → 파일 열기 성공 시 확정한 제한값
+   ├─ m_clientsMutex + m_clients → ConnectionId와 ClientState
+   ├─ m_started → 외부 제어 흐름의 실행 상태
+   └─ m_server : IOCPNetwork::IOCPServer → 네트워크 엔진 소유</pre>
+<table><tr><th>객체 / 값</th><th>누가 소유하는가?</th><th>유효 기간과 주의점</th></tr><tr><td>ClientSession&amp;</td><td>엔진이 소유, 콜백은 빌림</td><td>서비스 목록에 포인터를 저장하지 않음. 콜백이 끝난 뒤 참조를 보관해 사용하지 않음.</td></tr><tr><td>ConnectionId</td><td>서비스가 값으로 보관</td><td>세션 수명을 연장하지 않음. Send가 인덱스·세대를 검증하므로 재사용된 다른 연결에 보내지 않음.</td></tr><tr><td>EncodedFrame</td><td>ReadNext 결과 → BroadcastNextFrame 지역 결과</td><td>vector가 영상 바이트 소유. SendFrame은 const 참조로 빌림. 반복 종료 후 원본 해제 가능.</td></tr><tr><td>PacketWriter → Packet</td><td>지역 Writer → 지역 Packet → 송신 접수 시 엔진</td><td>실패하면 지역 객체가 반환. 성공한 패킷은 엔진이 송신 완료·종료 정리 시 반환.</td></tr><tr><td>등록한 [this] 람다</td><td>엔진이 함수 객체 보관</td><td>this는 비소유 포인터. 서비스 소멸 전 엔진 Stop으로 콜백 종료를 기다려야 함.</td></tr></table>
+<div class="note">Reader와 서버가 descriptor를 따로 갖는 이유: ReadNext 오류는 Reader::Close로 정보를 초기화합니다. 연결 콜백은 별도의 m_streamDescriptor를 읽으므로 이 변경과 경합하지 않습니다. 복사는 Start 전 한 번이며 프레임 전체를 복사하는 것이 아닙니다.</div></section>
+<section id="open"><h2>03 · OpenVideo → Open: 검증 후 교체</h2><div class="flow"><div class="box">m_started 검사</div><span class="arrow">→</span><div class="box">지역 ifstream 열기</div><span class="arrow">→</span><div class="box">48B 헤더 검사</div><span class="arrow">→</span><div class="box">codecConfig 읽기</div><span class="arrow">→</span><div class="box">swap 후 멤버 확정</div></div>
+<table><tr><th>시점</th><th>하는 일</th><th>실패 시</th></tr><tr><td>OpenVideo</td><td>실행 중이면 Busy. 정지 상태에서 Reader::Open 호출</td><td>기존 파일·제한값 유지</td></tr><tr><td>Open 입력 검사</td><td>빈 경로, epoch 0, 제한값 0 거절</td><td>InvalidArgument</td></tr><tr><td>파일/헤더</td><td>Magic, 버전, H264 코드, 해상도, 프레임률, 시간 단위 검증</td><td>OpenFailed / Truncated / InvalidFormat / ReadFailed</td></tr><tr><td>codecConfig</td><td>크기 제한 확인 후 vector 확보·정확한 바이트 수 읽기</td><td>NoMemory 등. 새 지역 파일만 닫힘</td></tr><tr><td>성공 확정</td><td>m_file.swap(file), descriptor 이동, frameCount 저장, 읽은 수·마지막 ID 0</td><td>검증을 마친 뒤에만 기존 상태 변경</td></tr></table>
+<pre>교체 전: m_file → 기존 A       지역 file → 새 B
+swap 후: m_file → 새 B        지역 file → 기존 A
+함수 반환: 지역 file 소멸 → A 닫힘
+새 읽기 위치: 파일 헤더 + codecConfig 직후, 첫 프레임 레코드 앞</pre>
+<p><code>epoch</code>는 파일에서 읽지 않습니다. 호출자가 지정하며 현재 콘솔에서는 1입니다. 파일의 코덱 설정은 descriptor 필드를 직렬화한 데이터가 아니라 별도의 코덱 초기화 바이트입니다.</p>
+<details><summary>파일의 바이트 배치</summary><table><tr><th>오프셋</th><th>크기</th><th>내용</th></tr><tr><td>0 / 8 / 10</td><td>8 / 2 / 2</td><td>Magic / Version / Codec</td></tr><tr><td>12 / 16</td><td>4 / 4</td><td>width / height</td></tr><tr><td>20 / 24</td><td>4 / 4</td><td>frameRateNumerator / Denominator</td></tr><tr><td>28 / 32</td><td>4 / 4</td><td>timeBaseNumerator / Denominator</td></tr><tr><td>36 / 40</td><td>4 / 8</td><td>codecConfigBytes / frameCount</td></tr><tr><td>48부터</td><td>가변</td><td>codecConfig, 이후 프레임 레코드와 데이터 반복</td></tr></table></details></section>
+<section id="start"><h2>04 · 생성과 Start의 경계</h2><div class="grid"><div class="card"><h3>생성자: 등록만 수행</h3><p>ConnectionEvents의 connected/disconnected에 this를 캡처한 람다를 등록합니다. StreamReadyId의 PacketHandler도 등록합니다.</p><p>등록 실패는 runtime_error로 생성 실패 처리합니다. 이때 네트워크 Start는 아직 호출하지 않았습니다.</p></div><div class="card"><h3>Start: 실행 시작</h3><p>중복 실행 → AlreadyRunning. 영상 미준비·StreamInfo 크기 부적합 → InvalidOptions. 영상 정보를 복사한 뒤 엔진 Start를 호출하고, 성공 시 m_started=true.</p><p>복사 할당 예외는 외부로 전달됩니다. 엔진 시작 실패 결과도 호출자에게 그대로 반환합니다.</p></div></div>
+<p>워커는 엔진 Start 안에서 실행을 시작할 수 있습니다. 콜백에서 m_started를 판단하지 않고, <b>Start 전에 준비한 불변 descriptor</b>를 사용합니다. m_started는 제어 스레드 전용입니다.</p>
+<p>현재 설정: loopback 127.0.0.1:9000, 최대 8연결, 패킷 풀 128MiB, 연결당 송신 접수 512개·16MiB. 전부 미리 할당하거나 무제한 송신을 보장하는 수치가 아닙니다.</p></section>
+<section id="ready"><h2>05 · 연결별 상태와 StreamInfo / Ready</h2><div class="flow"><div class="box">연결 통지 Job<br>OnConnected</div><span class="arrow">→</span><div class="box">AwaitingReady<br>StreamInfo 송신</div><span class="arrow">→</span><div class="box">AwaitingIdr<br>유효한 Ready 접수</div><span class="arrow">→</span><div class="box">Streaming<br>IDR 모든 청크 접수 성공</div></div>
+<table><tr><th>현재 상태</th><th>일반 프레임</th><th>IDR 프레임</th><th>전환 조건</th></tr><tr><td>AwaitingReady</td><td>제외</td><td>제외</td><td>Ready 길이·epoch·연결 존재 확인 후 AwaitingIdr</td></tr><tr><td>AwaitingIdr</td><td>건너뜀</td><td>송신 대상</td><td>IDR 청크 전부 Queued이면 Streaming</td></tr><tr><td>Streaming</td><td>송신</td><td>송신</td><td>실패 시 목록 제거와 연결 종료 요청</td></tr></table>
+<h3>OnConnected</h3><p>GetConnectionId → 목록 락 → 중복 ID 확인 → AwaitingReady 추가 → <b>락 해제</b> → SendStreamInfo. 생성·작성·접수 실패면 Disconnect 요청. 이 상태는 프레임 송신 후보가 아니므로 실제 목록 제거는 OnDisconnected가 담당합니다.</p>
+<h3>OnStreamReady</h3><p>Packet 본문에서 정확한 8바이트 epoch를 읽고 m_streamDescriptor.epoch와 비교합니다. 목록 락 안에서 해당 ID가 AwaitingReady인지 검사하고 AwaitingIdr로 전환합니다. 길이 오류·다른 epoch·없는 연결·중복 Ready는 락 밖에서 Disconnect를 요청합니다.</p>
+<p>함수 내부 return으로 빠져도 lock_guard 소멸자가 락을 해제합니다. 수신 Packet은 매개변수가 소유하며 함수 종료 시 참조를 반환합니다.</p></section>
+<section id="read"><h2>06 · ReadNext: 한 프레임을 독립 객체로</h2><pre>is_open? ─ 아니오 → NotOpen
+    ↓
+읽은 수 == 전체 수? ─ 예 → peek()
+    │                       ├─ 실제 EOF → EndOfFile (정보 유지)
+    │                       ├─ 추가 데이터 → InvalidFormat + Close
+    │                       └─ 읽기 오류 → ReadFailed + Close
+    ↓
+56B 레코드 읽기 → 정수 24B 해석 + 예상 해시 32B 복사
+    ↓
+알려진 플래그 / 데이터 크기 / 프레임 순서 검사
+    ↓
+지역 EncodedFrame 생성 → data.resize → ReadExact
+    ↓
+성공한 경우에만 lastFrameId 갱신·readFrameCount 증가
+    ↓
+result.frame = move(frame) → 반환</pre>
+<p>첫 프레임은 IDR. 이후 frameId는 증가해야 하고, 일반 프레임은 정확히 이전 +1이어야 합니다. IDR은 증가하는 번호의 건너뛰기를 허용합니다. PTS는 보관·전달하지만 현재 자동 재생 시계로 사용하지 않습니다.</p>
+<div class="warn note">ReadExact는 “요청한 바이트를 전부 읽었는가”를 검사합니다. 아직 프레임이 남았는데 파일이 끝나면 정상 EOF가 아니라 Truncated입니다. 오류 시 파일 위치를 되돌리지 않고 Close하여 중간 데이터에서 재해석하지 않습니다.</div>
+<p>예상 해시는 파일에서 반환하지만 현재 BroadcastNextFrame은 이를 사용하거나 송신하지 않습니다. 제품 Reader 자체가 SHA-256을 계산·검증하는 구조도 아닙니다.</p></section>
+<section id="broadcast"><h2>07 · BroadcastNextFrame의 한 번 실행</h2><pre>m_started == false → NotRunning
+    ↓
+SelectFrameTargets(true)
+    ├─ 후보 없음 → NoReadyClients (파일 위치 그대로)
+    ↓
+ReadNext()
+    ├─ EOF → EndOfFile
+    ├─ 오류 → ReadFailed + 구체적인 fileStatus
+    ↓
+후보 ID마다 반복
+    1. 목록 락: 아직 존재하는가? 현재 프레임을 받을 상태인가?
+       Streaming 또는 (AwaitingIdr && frame.isIdr)만 통과
+    2. 락 해제: SendFrame(id, frame)
+       ├─ 실패: failedClients++, 목록 제거, 락 밖 Disconnect
+       └─ 성공: queuedClients++, 목록 락으로 AwaitingIdr → Streaming
+    ↓
+FrameProcessed 반환 → 지역 readResult와 원본 프레임 소멸</pre>
+<h3>왜 SelectFrameTargets(true)인가?</h3><p>파일을 읽기 전에는 IDR 여부를 모릅니다. 먼저 Streaming·AwaitingIdr 모두를 <b>후보</b>로 확보하여 준비된 연결이 없을 때 파일을 소비하지 않습니다. 실제 프레임을 읽은 뒤 상태와 IDR을 다시 검사합니다. 후보 vector의 할당도 파일 읽기 전에 일어납니다.</p>
+<h3>후보 확보 후 연결 상태가 바뀌면?</h3><p>파일 읽는 동안 종료된 연결은 다시 조회할 때 제외합니다. 검사 이후 종료되면 엔진 Send가 연결의 유효성을 확인합니다. 그 사이 새로 Ready가 된 연결은 기존 후보에 없으므로 다음 호출부터 고려됩니다. 후보는 수명을 보호하는 참조가 아닙니다.</p>
+<table><tr><th>상황</th><th>파일 진행</th><th>결과</th></tr><tr><td>연결 없음 / 모두 AwaitingReady</td><td>없음</td><td>NoReadyClients</td></tr><tr><td>모두 AwaitingIdr + 일반 프레임</td><td>한 프레임 소비</td><td>FrameProcessed, queued=0, failed=0</td></tr><tr><td>A Streaming, B AwaitingIdr + IDR</td><td>한 프레임 소비</td><td>둘 다 송신, B는 성공 후 Streaming</td></tr><tr><td>모든 후보가 읽는 동안 종료</td><td>이미 읽은 프레임 유지·재시도 안 함</td><td>FrameProcessed의 수량이 0일 수 있음</td></tr></table>
+<div class="note">queuedClients는 모든 청크의 <b>송신 접수 성공 수</b>이며 수신 완료 수가 아닙니다. 송신 성공 후 종료 콜백이 먼저 목록을 제거하면 상태 전환 대상이 없을 수도 있습니다. 이때 새 항목을 만들지 않습니다.</div></section>
+<section id="packet"><h2>08 · SendFrame: 분할과 소유권</h2><div class="flow"><div class="box">EncodedFrame 검사</div><span class="arrow">→</span><div class="box">청크 수·범위 계산</div><span class="arrow">→</span><div class="box">CreatePacketWriter</div><span class="arrow">→</span><div class="box">WriteFrameChunk</div><span class="arrow">→</span><div class="box">Finish → Send</div></div>
+<pre>원본 frame.data (지역 vector, 호출자 소유)
+   │ 해당 청크 범위만 memcpy
+   ▼
+PacketWriter의 TLS 풀 기반 패킷 저장소
+   │ Finish(payloadSize) → 같은 저장소 소유권 이전
+   ▼
+지역 Packet
+   ├─ Send == Queued → 엔진 송신 큐·배치가 소유 → 완료/종료 후 반환
+   └─ 실패 → 원본 Packet 유지 → 지역 소멸 시 반환
+
+원본 EncodedFrame은 SendFrame이 const&amp;로 빌림.
+패킷에 데이터를 복사했으므로 원본 소멸 후에도 비동기 송신 가능.</pre>
+<table><tr><th>구성</th><th>바이트</th></tr><tr><td>엔진 헤더</td><td>ID 2 + 전체 크기 2 = 4</td></tr><tr><td>FrameChunk 본문 헤더</td><td>epoch 8 + frameId 8 + pts 8 + frameBytes 4 + chunkIndex 4 + chunkCount 4 + flags 4 = 40</td></tr><tr><td>청크 영상 데이터 상한</td><td>32,768 − 4 − 40 = 32,724</td></tr><tr><td>70,000B 예시</td><td>32,724 + 32,724 + 4,552 → 세 패킷</td></tr></table>
+<p>StreamInfo 본문은 40B + codecConfig, StreamReady 본문은 epoch 8B입니다. 공통 엔진 헤더는 Writer/엔진이 관리하므로 서비스가 본문 길이에 다시 더하지 않습니다.</p>
+<div class="warn note">현재는 연결마다 청크 패킷을 새로 만들고 데이터를 복사합니다. 공유 Packet 브로드캐스트 최적화는 아직 아닙니다. 중간 청크 접수 실패 시 앞서 Queued된 청크를 취소하지 못하므로 연결을 송신 목록에서 제외하고 종료를 요청합니다.</div></section>
+<section id="locks"><h2>09 · 스레드와 락의 책임</h2><table><tr><th>실행 주체</th><th>하는 일</th><th>규칙</th></tr><tr><td>메인 제어 스레드</td><td>OpenVideo, Start, next → BroadcastNextFrame, Stop</td><td>서로 동시 호출하지 않음. m_started와 파일 읽기 위치는 이 흐름 전용.</td></tr><tr><td>엔진 Job 워커 / 통지 경로</td><td>OnConnected, OnStreamReady, OnDisconnected</td><td>다른 연결의 콜백은 동시 실행 가능. 목록 상태는 mutex로 보호.</td></tr><tr><td>I/O 워커</td><td>송수신 완료 처리·패킷 추출·Job 전달</td><td>서비스가 직접 IOCP/WSASend 완료나 세션 참조 수를 조작하지 않음.</td></tr></table>
+<div class="grid"><div class="card"><h3>락 안</h3><p>m_clients 검색·추가·삭제, 상태 검사·변경, 후보 ID 복사.</p></div><div class="card"><h3>락 밖</h3><p>파일 읽기, 패킷 작성, Send, Disconnect, 엔진 Stop 대기.</p></div></div><p>특히 Stop을 목록 락 안에서 기다리면 종료 콜백이 같은 락을 기다리는 교착이 발생할 수 있습니다. 현재는 엔진 Stop이 반환한 뒤 목록을 정리합니다.</p>
+<p>m_streamDescriptor와 m_frameLimits는 워커 시작 전에 확정하고 실행 중 변경하지 않습니다. Reader가 오류로 자신의 descriptor를 지워도 콜백용 정보는 유지됩니다.</p></section>
+<section id="errors"><h2>10 · 실패와 자원 정리 지도</h2><table><tr><th>발생 위치</th><th>처리</th><th>유지 / 반환되는 것</th></tr><tr><td>생성자 등록 실패</td><td>runtime_error → wmain catch</td><td>이미 생성된 멤버는 생성 실패 정리로 소멸. 엔진 미시작.</td></tr><tr><td>OpenVideo 실패</td><td>상태 반환, 현재 콘솔 종료</td><td>Reader의 기존 파일·위치 보존. 지역 새 파일 해제.</td></tr><tr><td>Start 실패</td><td>StartResult 반환</td><td>m_started는 false. 엔진은 자신의 시작 실패 복구 수행. 서비스 파일은 유지.</td></tr><tr><td>StreamInfo 생성·접수 실패</td><td>Disconnect 요청</td><td>지역 Writer/Packet 반환. AwaitingReady 목록 항목은 종료 콜백에서 제거.</td></tr><tr><td>잘못된 Ready</td><td>Disconnect 요청</td><td>수신 Packet은 콜백 반환 시 해제. 종료 완료 시 목록 제거.</td></tr><tr><td>ReadNext 실패</td><td>Reader Close → ReadFailed 반환 → 콘솔 루프 종료 → Stop</td><td>불완전 프레임 폐기, 서버 복사본 descriptor는 유지.</td></tr><tr><td>SendFrame 중간 실패</td><td>목록에서 즉시 제외 → Disconnect → 다른 연결 계속</td><td>미접수 패킷 반환. 이미 접수한 패킷은 엔진 종료 경로에서 배출·정리.</td></tr><tr><td>후보 vector 할당 예외</td><td>상위 wmain catch로 전달</td><td>파일 읽기 전이라 위치 유지. stack unwinding 중 서버 소멸자가 Stop.</td></tr><tr><td>정상 EOF</td><td>메시지 출력, quit 명령 대기</td><td>자동 Stop/되감기 없음. 파일과 정보 유지.</td></tr></table>
+<p>실제 시스템 오류·메모리 부족을 모두 강제 주입한 것은 아닙니다. 검증 결과와 설계상의 오류 경로를 구분해서 읽으세요.</p></section>
+<section id="stop"><h2>11 · Stop과 객체 소멸</h2><pre>quit / 입력 EOF / 읽기 오류
+    ↓
+서비스 Stop()
+    ↓ (목록 락 없음)
+엔진 Stop() → 연결 종료·잔여 작업/송신 정리·콜백 완료 대기
+    └─ OnDisconnected → 목록 락 → ID 제거
+    ↓
+Stopped 또는 AlreadyStopped
+    ↓
+목록 락 → m_clients.clear()
+m_started = false
+    ↓
+RunServer 반환 → 서비스 소멸자 → Stop() 재호출 가능
+    ↓
+멤버 역순 소멸: m_server 먼저 → 목록/락 → 영상 정보 → m_video
+    ↓
+ifstream 소멸 → 파일 핸들 닫힘</pre>
+<p>서비스 Stop 자체는 파일을 닫거나 되감지 않습니다. 동일 객체에서 처음부터 다시 재생하려면 정지 후 OpenVideo를 다시 호출해야 합니다.</p>
+<p>소멸자에서 Stop이 InvalidCallContext를 반환하면 terminate합니다. 엔진 내부 콜백에서 서비스 객체를 파괴하면 자기 워커 종료를 기다릴 수 없고, this를 사용하는 다른 작업과 충돌할 수 있기 때문입니다. 소멸은 외부 제어 흐름에서 수행합니다.</p>
+<div class="note">이 문서는 엔진 내부 graceful shutdown의 상세 상태도를 대체하지 않습니다. 서비스가 직접 관리하는 것은 종료 요청과 대기이며, I/O·Job·패킷·세션의 안전한 회수는 IOCPNetwork가 담당합니다.</div></section>
+<section id="review"><h2>12 · 코드 복습 순서와 검증 범위</h2><ol><li><a href="../IOCPStreamingServer/main.cpp">main.cpp</a>: RunServer의 지역 객체·OpenVideo·Start·next·Stop</li><li><a href="../IOCPStreamingServer/IOCPStreamingServer.h">IOCPStreamingServer.h</a>: 멤버 소유 관계·ClientState·결과 타입</li><li><a href="../Support/VideoFileReader.cpp">VideoFileReader.cpp</a>: Open의 확정 시점·ReadExact·ReadNext·Close</li><li><a href="../IOCPStreamingServer/IOCPStreamingServer.cpp">IOCPStreamingServer.cpp</a>: 생성자 → Start → OnConnected → OnStreamReady → BroadcastNextFrame → SendFrame → Stop</li><li><a href="../Common/StreamingProtocol.cpp">StreamingProtocol.cpp</a>: 청크 범위 계산과 본문 직렬화</li></ol>
+<div class="good note">검증 완료: x64 Debug/Release 빌드, 각 구성 단위 검사 6,773개 통과. 실제 서버 EXE + Python TCP 테스트 클라이언트로 핸드셰이크·StreamInfo·Ready·2클라이언트·중간 IDR 참여·잘못된 Ready·6프레임 원본 일치·EOF·양쪽 종료·프로세스 재실행을 확인했습니다.</div>
+<p><a href="../sample/qhd_transport_test.iocpvid">샘플 파일</a>은 QHD 메타데이터를 가진 <b>합성 네트워크 검증 데이터</b>이며 디코딩 가능한 H.264 영상이 아닙니다. <a href="../sample/qhd_transport_test.json">프레임 크기·해시 정보</a>를 확인할 수 있습니다. 테스트 클라이언트는 향후 작성할 IOCPStreamingClient와 별개입니다.</p>
+<table><tr><th>아직 하지 않는 것</th><th>현재 동작</th></tr><tr><td>실제 영상 인코딩·디코딩·표시</td><td>바이트 전송과 재조립 검증</td></tr><tr><td>PTS 기반 자동 재생</td><td>next 명령마다 한 프레임 진행</td></tr><tr><td>공유 청크 패킷 브로드캐스트</td><td>연결마다 패킷 작성·복사</td></tr><tr><td>QueueFull 재시도·느린 연결 복구</td><td>실패 연결을 제외하고 종료 요청</td></tr><tr><td>서비스 수신 완료 ACK·해시 교환</td><td>Queued는 로컬 접수만 의미. 파일 해시는 현재 송신하지 않음.</td></tr></table>
+<h3>스스로 확인할 질문</h3><details><summary>왜 Open에서 지역 file을 쓰고 swap하는가?</summary><p>검증 실패가 기존 파일을 훼손하지 않도록 하기 위해서입니다. 성공 시에만 교체하고 이전 파일은 지역 객체 소멸로 닫습니다.</p></details><details><summary>왜 Streaming 전환을 대상 선택 시점에 하지 않는가?</summary><p>선택만으로 송신 성공을 보장하지 못합니다. IDR의 모든 청크가 Queued된 뒤 상태를 변경합니다.</p></details><details><summary>왜 원본 프레임이 소멸해도 비동기 송신 가능한가?</summary><p>WriteFrameChunk에서 영상 바이트를 패킷 저장소로 복사했고, Send 성공 시 그 저장소를 엔진이 소유하기 때문입니다.</p></details><details><summary>왜 prepared 연결이 없으면 파일을 읽지 않는가?</summary><p>수신자 준비 전 파일이 소비되는 것을 막습니다. 반면 AwaitingIdr만 있고 일반 프레임이면 다음 IDR까지 진행하기 위해 해당 프레임을 소비합니다.</p></details>
+<button onclick="window.print()">인쇄 / PDF로 저장</button></section></main><footer>현재 stage 5–6 소스 기준 · 외부 라이브러리·CDN 없이 동작하는 독립 HTML</footer></body></html>
