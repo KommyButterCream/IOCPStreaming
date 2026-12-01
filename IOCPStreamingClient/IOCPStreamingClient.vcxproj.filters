@@ -29,6 +29,9 @@
     <ClCompile Include="..\Common\StreamingProtocol.cpp">
       <Filter>Common</Filter>
     </ClCompile>
+    <ClCompile Include="IOCPStreamingClient.cpp">
+      <Filter>소스 파일</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\Common\FrameAssembler.h">
@@ -42,6 +45,9 @@
     </ClInclude>
     <ClInclude Include="..\Support\VideoFileFormat.h">
       <Filter>Support</Filter>
+    </ClInclude>
+    <ClInclude Include="IOCPStreamingClient.h">
+      <Filter>헤더 파일</Filter>
     </ClInclude>
   </ItemGroup>
 </Project>
