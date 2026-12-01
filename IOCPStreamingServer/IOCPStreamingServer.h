@@ -12,6 +12,7 @@
 #include <cstdint>    // for std::uint64_t
 #include <filesystem> // for std::filesystem::path
 #include <mutex>      // for std::mutex
+#include <span>      // for std::span
 #include <vector>     // for std::vector
 
 namespace IOCPStreaming
@@ -22,7 +23,8 @@ namespace IOCPStreaming
         NoReadyClients, // 준비된 연결이 없어 파일을 읽지 않음
         FrameProcessed, // 프레임 하나를 읽고 대상별 처리 완료
         EndOfFile,      // 파일의 모든 프레임 처리 완료
-        ReadFailed      // 파일 읽기 실패. 구체적인 원인은 fileStatus
+        ReadFailed,      // 파일 읽기 실패. 구체적인 원인은 fileStatus
+        PacketBuildFailed   // 프레임의 청크 패킷 목록 생성 실패
     };
 
     struct FrameBroadcastResult
@@ -80,7 +82,8 @@ namespace IOCPStreaming
         void OnStreamReady(IOCPNetwork::ClientSession& session, IOCPNetwork::Packet packet);
         [[nodiscard]] bool SendStreamInfo(IOCPNetwork::ConnectionId id);
         [[nodiscard]] std::vector<IOCPNetwork::ConnectionId> SelectFrameTargets(bool isIdr);
-        [[nodiscard]] bool SendFrame(IOCPNetwork::ConnectionId id, const EncodedFrame& frame);
+        [[nodiscard]] bool BuildFramePackets(const EncodedFrame& frame, std::vector<IOCPNetwork::Packet>& packets);
+        [[nodiscard]] bool SendFrame(IOCPNetwork::ConnectionId id, std::span<const IOCPNetwork::Packet> packets);
 
     private:
         VideoFileReader m_video;

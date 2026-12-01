@@ -105,6 +105,13 @@ namespace
                     << L"End of file. Enter quit to stop the server.\n";
                 break;
 
+            case IOCPStreaming::FrameBroadcastStatus::PacketBuildFailed:
+                std::wcerr
+                    << L"Frame packet creation failed. Stopping server.\n";
+
+                exitCode = 1;
+                break;
+
             case IOCPStreaming::FrameBroadcastStatus::ReadFailed:
                 std::wcerr
                     << L"Video read failed. status="

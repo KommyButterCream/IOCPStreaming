@@ -11,6 +11,8 @@
 #include <cstdint>   // for std::uint32_t, std::uint64_t
 #include <exception> // for std::terminate
 #include <mutex>     // for std::lock_guard, std::mutex
+#include <new>       // for std::bad_alloc
+#include <span>      // for std::span
 #include <stdexcept> // for std::runtime_error
 #include <utility>   // for std::move
 #include <vector>    // for std::vector, std::erase_if
@@ -177,6 +179,8 @@ namespace IOCPStreaming
 
 		const EncodedFrame& frame = readResult.frame;
 
+		std::vector<IOCPNetwork::Packet> packets;
+
 		for (const auto id : targets)
 		{
 			{
@@ -203,7 +207,17 @@ namespace IOCPStreaming
 				}
 			}
 
-			if (!SendFrame(id, frame))
+			if (packets.empty())
+			{
+				if (!BuildFramePackets(frame, packets))
+				{
+					result.status = FrameBroadcastStatus::PacketBuildFailed;
+
+					return result;
+				}
+			}
+
+			if (!SendFrame(id, std::span<const IOCPNetwork::Packet>(packets)))
 			{
 				++result.failedClients;
 
@@ -391,8 +405,10 @@ namespace IOCPStreaming
 		return targets;
 	}
 
-	bool IOCPStreamingServer::SendFrame(IOCPNetwork::ConnectionId id, const EncodedFrame& frame)
+	bool IOCPStreamingServer::BuildFramePackets(const EncodedFrame& frame, std::vector<IOCPNetwork::Packet>& packets)
 	{
+		// 모든 청크를 생성한 뒤 출력 목록으로 소유권을 넘긴다.
+
 		if (!IsValidEncodedFrame(frame, m_streamDescriptor, m_frameLimits))
 		{
 			return false;
@@ -411,45 +427,80 @@ namespace IOCPStreaming
 
 		const auto chunkCount = layout.chunkCount;
 
-		for (std::uint32_t chunkIndex = 0; chunkIndex < chunkCount; ++chunkIndex)
+		try
 		{
-			if (!Protocol::TryGetFrameChunkLayout(
-				frame.data.size(),
-				chunkIndex,
-				m_frameLimits,
-				layout))
+			std::vector<IOCPNetwork::Packet> created;
+			created.reserve(chunkCount);
+
+			for (std::uint32_t chunkIndex = 0; chunkIndex < chunkCount; ++chunkIndex)
+			{
+				if (!Protocol::TryGetFrameChunkLayout(
+					frame.data.size(),
+					chunkIndex,
+					m_frameLimits,
+					layout))
+				{
+					return false;
+				}
+
+				const std::size_t payloadSize = Protocol::FrameChunkHeaderBytes + layout.dataBytes;
+
+				auto writerResult = m_server.CreatePacketWriter(Protocol::FrameChunkId, payloadSize);
+
+				if (!writerResult)
+				{
+					return false;
+				}
+
+				if (!Protocol::WriteFrameChunk(
+					writerResult.writer.GetWritablePayload(),
+					frame,
+					chunkIndex,
+					m_frameLimits))
+				{
+					return false;
+				}
+
+				auto packetResult = writerResult.writer.Finish(payloadSize);
+
+				if (!packetResult)
+				{
+					return false;
+				}
+
+				created.push_back(std::move(packetResult.packet));
+			}
+
+			packets = std::move(created);
+
+			return true;
+		}
+		catch (const std::bad_alloc&)
+		{
+			return false;
+		}
+	}
+
+	bool IOCPStreamingServer::SendFrame(IOCPNetwork::ConnectionId id, std::span<const IOCPNetwork::Packet> packets)
+	{
+		if (packets.empty())
+		{
+			return false;
+		}
+
+		for (const IOCPNetwork::Packet& packet : packets)
+		{
+			if (!packet)
 			{
 				return false;
 			}
 
-			const std::size_t payloadSize = Protocol::FrameChunkHeaderBytes + layout.dataBytes;
+			// 본문 복사 없이 동일 Packet 에 대한 참조 확보
+			IOCPNetwork::Packet sendingPacket = packet;
 
-			auto writerResult = m_server.CreatePacketWriter(Protocol::FrameChunkId, payloadSize);
+			const auto result = m_server.Send(id, std::move(sendingPacket));
 
-			if (!writerResult)
-			{
-				return false;
-			}
-
-			if (!Protocol::WriteFrameChunk(
-				writerResult.writer.GetWritablePayload(),
-				frame,
-				chunkIndex,
-				m_frameLimits))
-			{
-				return false;
-			}
-
-			auto packetResult = writerResult.writer.Finish(payloadSize);
-
-			if (!packetResult)
-			{
-				return false;
-			}
-
-			const auto sendResult = m_server.Send(id, std::move(packetResult.packet));
-
-			if (sendResult != IOCPNetwork::SendResult::Queued)
+			if (result != IOCPNetwork::SendResult::Queued)
 			{
 				return false;
 			}
